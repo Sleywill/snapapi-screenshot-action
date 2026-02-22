@@ -1,0 +1,107 @@
+name: 'SnapAPI Screenshot'
+description: 'Capture screenshots, generate PDFs, and extract web data using SnapAPI'
+author: 'Sleywill'
+branding:
+  icon: 'camera'
+  color: 'purple'
+
+inputs:
+  api-key:
+    description: 'Your SnapAPI key (get free at snapapi.pics)'
+    required: true
+  url:
+    description: 'URL to capture'
+    required: false
+  html:
+    description: 'Raw HTML to render (alternative to url)'
+    required: false
+  format:
+    description: 'Output format: png, jpeg, webp, pdf'
+    required: false
+    default: 'png'
+  full-page:
+    description: 'Capture full page (true/false)'
+    required: false
+    default: 'false'
+  device:
+    description: 'Device emulation preset (e.g. iphone-15, ipad, desktop-1080p)'
+    required: false
+    default: ''
+  dark-mode:
+    description: 'Enable dark mode (true/false)'
+    required: false
+    default: 'false'
+  block-ads:
+    description: 'Block ads and trackers (true/false)'
+    required: false
+    default: 'true'
+  block-cookie-banners:
+    description: 'Block cookie consent banners (true/false)'
+    required: false
+    default: 'true'
+  width:
+    description: 'Viewport width in pixels'
+    required: false
+    default: '1280'
+  height:
+    description: 'Viewport height in pixels'
+    required: false
+    default: '800'
+  output:
+    description: 'Output file path'
+    required: false
+    default: 'screenshot.png'
+  wait-for:
+    description: 'CSS selector to wait for before capturing'
+    required: false
+    default: ''
+
+outputs:
+  file:
+    description: 'Path to the captured file'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Capture with SnapAPI
+      shell: bash
+      run: |
+        BODY="{\"url\":\"${{ inputs.url }}\""
+        
+        if [ -n "${{ inputs.html }}" ]; then
+          BODY="{\"html\":$(echo '${{ inputs.html }}' | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read()))')"
+        fi
+        
+        BODY="$BODY,\"format\":\"${{ inputs.format }}\""
+        BODY="$BODY,\"fullPage\":${{ inputs.full-page }}"
+        BODY="$BODY,\"darkMode\":${{ inputs.dark-mode }}"
+        BODY="$BODY,\"blockAds\":${{ inputs.block-ads }}"
+        BODY="$BODY,\"blockCookieBanners\":${{ inputs.block-cookie-banners }}"
+        BODY="$BODY,\"width\":${{ inputs.width }}"
+        BODY="$BODY,\"height\":${{ inputs.height }}"
+        
+        if [ -n "${{ inputs.device }}" ]; then
+          BODY="$BODY,\"device\":\"${{ inputs.device }}\""
+        fi
+        
+        if [ -n "${{ inputs.wait-for }}" ]; then
+          BODY="$BODY,\"waitForSelector\":\"${{ inputs.wait-for }}\""
+        fi
+        
+        BODY="$BODY}"
+        
+        echo "Capturing screenshot via SnapAPI..."
+        HTTP_STATUS=$(curl -s -w "%{http_code}" -o "${{ inputs.output }}" \
+          -X POST https://api.snapapi.pics/v1/screenshot \
+          -H "Content-Type: application/json" \
+          -H "X-Api-Key: ${{ inputs.api-key }}" \
+          -d "$BODY")
+        
+        if [ "$HTTP_STATUS" = "200" ]; then
+          echo "✅ Screenshot saved to ${{ inputs.output }}"
+          echo "file=${{ inputs.output }}" >> $GITHUB_OUTPUT
+        else
+          echo "❌ SnapAPI returned HTTP $HTTP_STATUS"
+          cat "${{ inputs.output }}"
+          exit 1
+        fi
